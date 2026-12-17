@@ -1,0 +1,140 @@
+.contact-header {
+  padding-block: 52px 36px;
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.contact-title {
+  margin-top: 8px;
+  font-size: clamp(2.5rem, 6vw, 4rem);
+}
+
+.contact-subtitle {
+  margin-top: 12px;
+  max-width: 56ch;
+  color: var(--text-secondary);
+  font-size: 1rem;
+}
+
+.contact-config-notice {
+  margin-top: 24px;
+  max-width: 72ch;
+}
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+  align-items: start;
+}
+
+.contact-primary-panel {
+  padding: 32px;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.contact-panel-text {
+  margin-top: 14px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+
+.contact-details-list {
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.contact-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.contact-detail-icon {
+  color: var(--accent);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.contact-detail-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.contact-detail-value {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.contact-cta-wrap {
+  margin-top: 24px;
+}
+
+.contact-topics-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+}
+
+.contact-topics-heading {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.contact-topics-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.contact-topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.contact-topic-row:last-child {
+  border-bottom: none;
+}
+
+.contact-topic-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.contact-topic-desc {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .contact-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .contact-primary-panel {
+    padding: 22px 18px;
+  }
+
+  .contact-topic-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

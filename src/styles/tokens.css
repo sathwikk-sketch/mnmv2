@@ -1,0 +1,40 @@
+:root {
+  /* Core Midnight Monk Brand Identity */
+  --bg-primary: #0d0d0e;
+  --bg-secondary: #171719;
+  --bg-card: #202023;
+  --bg-elevated: #26262a;
+
+  --accent: #ffb21c;
+  --accent-hover: #ffc247;
+  --accent-muted: rgba(255, 178, 28, 0.12);
+  --accent-border: rgba(255, 178, 28, 0.35);
+
+  --text-primary: #f7f7f7;
+  --text-secondary: #a5a5aa;
+  --text-muted: #76767d;
+
+  --border: #2a2a2d;
+  --border-strong: #3a3a40;
+
+  --success: #34c77b;
+  --success-muted: rgba(52, 199, 123, 0.12);
+  --danger: #e55b5b;
+  --danger-muted: rgba(229, 91, 91, 0.12);
+
+  /* Typography */
+  --font-display: "Barlow Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing & Layout */
+  --container-max: 1200px;
+  --nav-height: 72px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 160ms var(--ease-out);
+  --transition-base: 240ms var(--ease-out);
+}
