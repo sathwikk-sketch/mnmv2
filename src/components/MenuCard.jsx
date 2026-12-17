@@ -1,4 +1,5 @@
-import { Minus, Plus } from "lucide-react";
+import { Clock, Minus, Plus } from "lucide-react";
+import { resolveMediaUrl } from "../api/client";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/whatsapp";
 import "./MenuCard.css";
@@ -7,11 +8,24 @@ export function MenuCard({ item }) {
   const { addItem, updateQuantity, getItemQuantity } = useCart();
   const qty = getItemQuantity(item.id);
 
+  const sellingPrice =
+    typeof item.sellingPrice === "number" ? item.sellingPrice : item.price;
+  const effectivePrice =
+    typeof item.effectivePrice === "number" ? item.effectivePrice : sellingPrice;
+  const hasDiscount = effectivePrice < sellingPrice;
+
+  const isLowStock =
+    item.available &&
+    item.stockCount !== null &&
+    item.stockCount !== undefined &&
+    item.stockCount > 0 &&
+    item.stockCount <= (item.lowStockThreshold ?? 5);
+
   return (
     <article className={`menu-card ${!item.available ? "is-unavailable" : ""}`}>
       <div className="menu-card-media">
         <img
-          src={item.image}
+          src={resolveMediaUrl(item.image)}
           alt={item.name}
           loading="lazy"
           decoding="async"
@@ -23,18 +37,58 @@ export function MenuCard({ item }) {
             item.available ? "is-available" : "is-soldout"
           }`}
         >
-          {item.available ? "Available" : "Unavailable"}
+          {item.available ? "Available" : "Sold Out"}
         </span>
+        {item.isFeatured && item.available && (
+          <span className="featured-tag mono">Popular</span>
+        )}
       </div>
 
       <div className="menu-card-body">
         <div className="menu-card-meta">
-          <span className="menu-card-category mono">{item.category}</span>
-          <span className="menu-card-price mono">{formatPrice(item.price)}</span>
+          <div className="menu-card-meta-left">
+            <span
+              className={`diet-dot ${item.isVeg ? "is-veg" : "is-nonveg"}`}
+              title={item.isVeg ? "Vegetarian" : "Non-Vegetarian"}
+              aria-label={item.isVeg ? "Vegetarian" : "Non-Vegetarian"}
+            />
+            <span className="menu-card-category mono">
+              {item.categoryName || item.category}
+            </span>
+          </div>
+
+          <div className="menu-card-prices">
+            {hasDiscount && (
+              <span className="menu-card-strike mono">
+                {formatPrice(sellingPrice)}
+              </span>
+            )}
+            <span className="menu-card-price mono">
+              {formatPrice(effectivePrice)}
+            </span>
+          </div>
         </div>
 
         <h3 className="menu-card-title">{item.name}</h3>
         <p className="menu-card-desc">{item.description}</p>
+
+        <div className="menu-card-submeta">
+          {item.kitchenName && (
+            <span className="menu-card-kitchen">{item.kitchenName}</span>
+          )}
+          {item.prepTimeMinutes && (
+            <span className="menu-card-prep mono">
+              <Clock size={12} aria-hidden="true" />
+              {item.prepTimeMinutes}m
+            </span>
+          )}
+        </div>
+
+        {isLowStock && (
+          <p className="menu-card-lowstock mono">
+            Only {item.stockCount} left tonight
+          </p>
+        )}
 
         <div className="menu-card-actions">
           {!item.available ? (
@@ -65,7 +119,7 @@ export function MenuCard({ item }) {
                 </button>
               </div>
               <span className="card-in-bag mono">
-                {formatPrice(item.price * qty)} in bag
+                {formatPrice(effectivePrice * qty)} in bag
               </span>
             </div>
           ) : (

@@ -60,6 +60,20 @@
   border: 1px solid var(--border-strong);
 }
 
+.featured-tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 9px;
+  border-radius: 2px;
+  background-color: rgba(255, 178, 28, 0.92);
+  color: #0d0d0e;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .menu-card-body {
   flex: 1;
   display: flex;
@@ -75,11 +89,55 @@
   margin-bottom: 8px;
 }
 
+.menu-card-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.diet-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1.5px solid currentColor;
+  display: inline-block;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.diet-dot::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.diet-dot.is-veg {
+  color: var(--success);
+}
+
+.diet-dot.is-nonveg {
+  color: #e5705b;
+}
+
 .menu-card-category {
   font-size: 0.6875rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--text-secondary);
+}
+
+.menu-card-prices {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.menu-card-strike {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 
 .menu-card-price {
@@ -103,8 +161,37 @@
   flex: 1;
 }
 
+.menu-card-submeta {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.menu-card-kitchen {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-card-prep {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.menu-card-lowstock {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
 .menu-card-actions {
-  margin-top: 18px;
+  margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }

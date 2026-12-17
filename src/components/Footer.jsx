@@ -1,19 +1,34 @@
 import { Link } from "react-router-dom";
 import { Clock, MessageCircle } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
-import { BUSINESS } from "../config/business";
-import { buildEnquiryWhatsAppUrl } from "../utils/whatsapp";
+import { useCatalog } from "../context/CatalogContext";
+import {
+  buildEnquiryWhatsAppUrl,
+  isValidIndianWhatsappNumber,
+} from "../utils/whatsapp";
 import "./Footer.css";
 
 export function Footer() {
+  const { settings } = useCatalog();
   const year = new Date().getFullYear();
+
+  const businessName = settings?.businessName || "Midnight Monk";
+  const operatingHours = settings?.operatingHours || "10 PM – 6 AM";
+  const whatsappUrl = buildEnquiryWhatsAppUrl(
+    `Hi ${businessName} team, I would like to enquire about late-night food delivery (${operatingHours}).`,
+    settings?.whatsappNumber
+  );
+  const canWhatsApp = isValidIndianWhatsappNumber(settings?.whatsappNumber);
 
   return (
     <footer className="site-footer">
       <div className="container footer-grid">
         <div className="footer-brand">
-          <Link to="/" aria-label="Midnight Monk home">
-            <BrandLogo />
+          <Link to="/" aria-label={`${businessName} home`}>
+            <BrandLogo
+              businessName={businessName}
+              logoUrl={settings?.logoUrl || ""}
+            />
           </Link>
           <p className="footer-desc">
             Hyperlocal late-night food delivery connecting customers with
@@ -22,7 +37,7 @@ export function Footer() {
           <div className="footer-hours">
             <Clock size={15} className="footer-accent-icon" aria-hidden="true" />
             <span>
-              Operating nightly: <strong className="mono">{BUSINESS.operatingHoursDisplay}</strong>
+              Operating nightly: <strong className="mono">{operatingHours}</strong>
             </span>
           </div>
         </div>
@@ -54,25 +69,31 @@ export function Footer() {
             Orders are placed directly on WhatsApp and confirmed by our
             kitchen team.
           </p>
-          <a
-            href={buildEnquiryWhatsAppUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-secondary btn-sm footer-wa-btn"
-          >
-            <MessageCircle size={16} aria-hidden="true" />
-            Order on WhatsApp
-          </a>
+          {canWhatsApp ? (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary btn-sm footer-wa-btn"
+            >
+              <MessageCircle size={16} aria-hidden="true" />
+              Order on WhatsApp
+            </a>
+          ) : (
+            <Link to="/contact" className="btn btn-secondary btn-sm footer-wa-btn">
+              Contact Details
+            </Link>
+          )}
         </div>
       </div>
 
       <div className="footer-bottom">
         <div className="container footer-bottom-inner">
           <span>
-            &copy; {year} {BUSINESS.name}. All rights reserved.
+            &copy; {year} {businessName}. All rights reserved.
           </span>
           <span className="mono footer-hours-tag">
-            {BUSINESS.operatingHoursDisplay} &middot; {BUSINESS.currency}
+            {operatingHours} &middot; INR
           </span>
         </div>
       </div>

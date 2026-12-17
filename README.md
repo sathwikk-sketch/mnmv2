@@ -1,115 +1,71 @@
-# Midnight Monk — Static Website
+# Midnight Monk — Full-Stack Website & Admin Portal
 
-Production-ready static website for **Midnight Monk**, a hyperlocal late-night food delivery business operating from **10 PM – 6 AM**.
-
-This repository is completely independent from any existing backend, database, or full-stack deployment. All ordering works client-side and routes directly through WhatsApp click-to-chat (`https://wa.me/...`).
+Production-ready customer ordering website and secure role-based Admin Portal for **Midnight Monk**, a hyperlocal late-night food delivery business operating from **10 PM – 6 AM**.
 
 ---
 
-## Key Features
+## Architecture Overview
 
-- **Brand-Consistent Dark Editorial Design**: `#0D0D0E` primary canvas, `#171719` secondary surfaces, `#202023` cards, and `#FFB21C` amber accents.
-- **Home, Menu, About, Contact & Checkout Pages**: Responsive across iPhone, Android, tablets, laptops, and desktops.
-- **Editable Sample Menu (`src/data/menu.js`)**: Category filtering (`Meals`, `Rice & Bowls`, `Snacks`, `Fast Food`, `Beverages`), search, availability indicators, and optimized `.webp` food photography.
-- **Persistent Client-Side Cart**: Saved in `localStorage` (`midnight_monk_cart_v1`) with slide-over cart drawer and mobile bottom cart bar.
-- **WhatsApp Click-to-Chat Checkout**:
-  - Validates required customer details and Indian 10-digit mobile numbers.
-  - Prevents empty-cart submissions.
-  - Generates a unique client-side reference (`MM-XXXXXX`).
-  - Formats and URL-encodes the complete order message via `encodeURIComponent`.
-  - Opens WhatsApp in a new tab with honest confirmation instructions (orders are confirmed only after the Midnight Monk team replies).
+- **Frontend (`/src`)**: React 19 + Vite + React Router (`/` public storefront + `/admin/*` protected Admin Portal).
+- **Backend (`/backend`)**: Python 3 + Flask + PyMongo + bcrypt + PyJWT (HttpOnly `SameSite=Lax` cookie sessions, sliding-window auth rate limiting, Pillow image upload validation, server-side RBAC).
+- **Database (`midnight_monk_v2`)**: Dedicated MongoDB database with 10 indexed collections:
+  `admin_users`, `kitchens`, `categories`, `menu_items`, `orders`, `order_items`, `delivery_partners`, `business_settings`, `order_status_history`, `audit_logs`.
 
 ---
 
-## Project Structure
+## Local Setup & Run Instructions
 
-```text
-midnight-monk-static/
-├── public/
-│   ├── favicon/
-│   │   └── favicon.svg
-│   └── images/
-│       └── *.webp
-├── src/
-│   ├── components/
-│   │   ├── BrandLogo.jsx
-│   │   ├── CartDrawer.jsx
-│   │   ├── Footer.jsx
-│   │   ├── MenuCard.jsx
-│   │   ├── MobileCartBar.jsx
-│   │   └── Navbar.jsx
-│   ├── config/
-│   │   └── business.js
-│   ├── context/
-│   │   └── CartContext.jsx
-│   ├── data/
-│   │   └── menu.js
-│   ├── pages/
-│   │   ├── AboutPage.jsx
-│   │   ├── CheckoutPage.jsx
-│   │   ├── ContactPage.jsx
-│   │   ├── HomePage.jsx
-│   │   └── MenuPage.jsx
-│   ├── styles/
-│   │   ├── global.css
-│   │   └── tokens.css
-│   ├── utils/
-│   │   ├── usePageTitle.js
-│   │   └── whatsapp.js
-│   ├── App.jsx
-│   └── main.jsx
-├── index.html
-├── package.json
-├── vercel.json
-└── README.md
-```
+### 1. Prerequisites
 
----
+- Node.js 18+ and npm
+- Python 3.11+
+- Local or Atlas MongoDB instance running
 
-## Local Setup
-
-Prerequisites: Node.js 18+ and npm.
+### 2. Backend Setup
 
 ```bash
+cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+```
+
+Edit `backend/.env` and set:
+- `MONGODB_URI` & `MONGODB_DB_NAME=midnight_monk_v2` (do **not** use legacy `midnight_monk`)
+- `JWT_SECRET` (generate 64+ random hex chars, e.g. `python3 -c 'import secrets; print(secrets.token_hex(32))'`)
+- `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` for initial Master Admin creation
+
+Seed the Master Admin and optional sample catalog:
+
+```bash
+.venv/bin/python seed.py --with-sample-catalog
+```
+
+Start the Flask API server (default port `5001`):
+
+```bash
+.venv/bin/python app.py
+```
+
+### 3. Frontend Setup
+
+From the project root:
+
+```bash
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`).
+Open `http://localhost:5173` for the public website and `http://localhost:5173/admin` for the Admin Portal.
 
 ---
 
-## Configuration Before Going Live
+## Admin Roles & Setup
 
-### 1. Set Your WhatsApp Number & Business Settings
-
-Edit `src/config/business.js`:
-
-```js
-export const BUSINESS = {
-  name: "Midnight Monk",
-  tagline: "Good Food. After Hours.",
-  whatsappNumber: "919876543210", // Country code + 10-digit number, digits only
-  operatingHours: "10 PM - 6 AM",
-  operatingHoursDisplay: "10 PM – 6 AM",
-  currency: "INR",
-  currencySymbol: "₹",
-  serviceArea: "Your Confirmed Neighbourhood Zones",
-  enableCashOnDelivery: true,
-};
-```
-
-- Do **not** include `+`, spaces, or dashes in `whatsappNumber`.
-- Every WhatsApp CTA (Hero, Checkout, Contact, Footer) reads from this single configuration file.
-- Set `enableCashOnDelivery: false` if you only want to offer UPI confirmation via WhatsApp.
-
-### 2. Replace Sample Menu Items
-
-Edit `src/data/menu.js`:
-
-- Set `MENU_IS_SAMPLE = false` once you replace the placeholder dishes with confirmed kitchen items.
-- Place your dish images (`.webp` recommended) in `public/images/` and reference them as `/images/your-dish.webp`.
-- Set `available: false` on any dish temporarily out of stock.
+1. **Master Admin**: Created via `backend/seed.py` from environment variables. Has full access to Dashboard, Orders, Menu & Bulk Pricing, Categories, Kitchens, Delivery Partners, Business Settings, Users & Permissions, and Audit Logs.
+2. **Kitchen Admin**: Created by Master Admin inside `/admin/users` and assigned to a specific kitchen. Scoped strictly to their kitchen's open/pause status, menu items, and orders.
+3. **Delivery Partner**: Created by Master Admin inside `/admin/users`. Scoped strictly to assigned deliveries and updating `Out for Delivery` / `Delivered` statuses.
 
 ---
 
@@ -120,18 +76,4 @@ npm run build
 npm run preview
 ```
 
-The static production bundle is emitted to `dist/`.
-
----
-
-## Deploying to a New Vercel Project
-
-> **Important:** Deploy this as a **brand-new, separate Vercel project**. Do not link it to or overwrite any existing `midnight-monk.vercel.app` deployment.
-
-1. Push this repository (`midnight-monk-static`) to a new GitHub repository.
-2. In the Vercel dashboard, click **Add New... → Project** and import `midnight-monk-static`.
-3. Keep the framework preset as **Vite**:
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-4. `vercel.json` is already configured with SPA fallback rewrites so direct visits to `/menu`, `/about`, `/contact`, and `/checkout` resolve cleanly.
-5. Deploy!
+> Do not deploy until business settings (`whatsappNumber`, confirmed kitchens, and real menu items) are configured inside `/admin`.

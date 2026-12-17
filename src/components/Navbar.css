@@ -1,3 +1,19 @@
+.site-announcement {
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding-block: 8px;
+  text-align: center;
+}
+
+.site-announcement.is-closed {
+  background-color: rgba(229, 91, 91, 0.12);
+  border-bottom-color: rgba(229, 91, 91, 0.4);
+  color: #f48b8b;
+}
+
 .site-header {
   position: sticky;
   top: 0;
@@ -19,6 +35,14 @@
   display: inline-flex;
   align-items: center;
   gap: 12px;
+}
+
+.brand-mark-img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
 }
 
 .brand-text {

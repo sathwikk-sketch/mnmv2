@@ -225,6 +225,11 @@
   font-weight: 500;
 }
 
+.summary-unavail-badge {
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
 .summary-item-unit {
   font-size: 0.75rem;
   color: var(--text-secondary);

@@ -12,14 +12,50 @@
 
 .menu-page-subtitle {
   margin-top: 12px;
-  max-width: 56ch;
+  max-width: 58ch;
   color: var(--text-secondary);
   font-size: 1rem;
 }
 
-.menu-sample-notice {
-  margin-top: 24px;
-  max-width: 72ch;
+.kitchen-filter-bar {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kitchen-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-right: 4px;
+}
+
+.kitchen-pill {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.kitchen-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+
+.kitchen-pill.is-active {
+  border-color: var(--accent);
+  background-color: var(--accent-muted);
+  color: var(--accent);
 }
 
 .notice-icon {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -12,40 +12,21 @@ import {
   ShoppingBag,
   Trash2,
 } from "lucide-react";
-import { BUSINESS, isPlaceholderWhatsappNumber } from "../config/business";
+import { apiRequest } from "../api/client";
 import { useCart } from "../context/CartContext";
+import { useCatalog } from "../context/CatalogContext";
 import {
   buildEnquiryWhatsAppUrl,
   buildOrderMessage,
   buildOrderWhatsAppUrl,
   formatPrice,
-  generateOrderReference,
+  isValidIndianWhatsappNumber,
 } from "../utils/whatsapp";
 import { usePageTitle } from "../utils/usePageTitle";
 import "./CheckoutPage.css";
 
-const PAYMENT_OPTIONS = [
-  {
-    id: "UPI",
-    value: "UPI — payment instructions confirmed through WhatsApp",
-    label: "UPI (Pay after confirmation)",
-    description:
-      "Payment instructions and UPI ID are shared directly by our team on WhatsApp after availability is verified.",
-    enabled: true,
-  },
-  {
-    id: "COD",
-    value: "Cash on Delivery",
-    label: "Cash on Delivery",
-    description:
-      "Pay in cash at your doorstep when the order arrives (subject to area availability).",
-    enabled: BUSINESS.enableCashOnDelivery,
-  },
-].filter((opt) => opt.enabled);
-
 function validateMobileNumber(raw) {
   const cleaned = String(raw || "").replace(/[\s\-()]/g, "");
-  // Accept 10-digit Indian mobile numbers starting 6-9, optionally prefixed with +91, 91, or 0
   return /^(?:\+?91|0)?[6-9]\d{9}$/.test(cleaned);
 }
 
@@ -58,11 +39,48 @@ export function CheckoutPage() {
   const {
     items,
     subtotal,
+    hasUnavailableItems,
+    syncNotice,
     updateQuantity,
     removeItem,
     clearCart,
     replaceCart,
   } = useCart();
+
+  const {
+    settings,
+    error: catalogError,
+    refreshCatalog,
+    reloadCatalogSilent,
+  } = useCatalog();
+
+  useEffect(() => {
+    reloadCatalogSilent();
+  }, [reloadCatalogSilent]);
+
+  const paymentOptions = useMemo(() => {
+    const opts = [];
+    if (settings?.upiEnabled !== false) {
+      opts.push({
+        id: "UPI",
+        value: "UPI — payment instructions confirmed through WhatsApp",
+        label: "UPI (Pay after confirmation)",
+        description:
+          settings?.upiInstructions ||
+          "Payment instructions and UPI ID are shared directly by our team on WhatsApp after availability is verified.",
+      });
+    }
+    if (settings?.cashOnDeliveryEnabled) {
+      opts.push({
+        id: "COD",
+        value: "Cash on Delivery",
+        label: "Cash on Delivery",
+        description:
+          "Pay in cash at your doorstep when the order arrives (subject to area availability).",
+      });
+    }
+    return opts;
+  }, [settings]);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -70,15 +88,31 @@ export function CheckoutPage() {
     address: "",
     area: "",
     landmark: "",
-    paymentMethod: PAYMENT_OPTIONS[0].value,
+    paymentMethod: "UPI — payment instructions confirmed through WhatsApp",
     instructions: "",
   });
 
+  useEffect(() => {
+    if (
+      paymentOptions.length > 0 &&
+      !paymentOptions.some((o) => o.value === form.paymentMethod)
+    ) {
+      setForm((prev) => ({ ...prev, paymentMethod: paymentOptions[0].value }));
+    }
+  }, [paymentOptions, form.paymentMethod]);
+
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submittedOrder, setSubmittedOrder] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const hasPlaceholderNumber = isPlaceholderWhatsappNumber();
+  const whatsappNumber = settings?.whatsappNumber || "";
+  const hasValidWhatsapp = isValidIndianWhatsappNumber(whatsappNumber);
+  const deliveryFee = Number(settings?.deliveryFee || 0);
+  const minOrderValue = Number(settings?.minOrderValue || 0);
+  const estimatedTotal = subtotal + deliveryFee;
+  const belowMinOrder = minOrderValue > 0 && subtotal < minOrderValue;
 
   const livePreviewMessage = useMemo(() => {
     if (items.length === 0) return "";
@@ -95,8 +129,10 @@ export function CheckoutPage() {
       },
       items,
       subtotal,
+      deliveryFee,
+      total: estimatedTotal,
     });
-  }, [form, items, subtotal]);
+  }, [form, items, subtotal, deliveryFee, estimatedTotal]);
 
   const handleChange = (field) => (event) => {
     const value = event.target.value;
@@ -114,6 +150,17 @@ export function CheckoutPage() {
     const nextErrors = {};
     if (items.length === 0) {
       nextErrors.cart = "Add at least one item to your bag before placing an order.";
+    }
+    if (hasUnavailableItems) {
+      nextErrors.cart =
+        "Remove unavailable or sold-out items from your bag before placing an order.";
+    }
+    if (belowMinOrder) {
+      nextErrors.cart = `Minimum order value is ${formatPrice(minOrderValue)}.`;
+    }
+    if (!hasValidWhatsapp) {
+      nextErrors.cart =
+        "Business WhatsApp number is not configured or invalid. Please check back later.";
     }
     if (!form.fullName.trim() || form.fullName.trim().length < 2) {
       nextErrors.fullName = "Please enter your full name.";
@@ -137,8 +184,10 @@ export function CheckoutPage() {
     return nextErrors;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError("");
+
     const nextErrors = validate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -148,26 +197,61 @@ export function CheckoutPage() {
       return;
     }
 
-    const orderRef = generateOrderReference();
-    const orderPayload = {
-      orderRef,
-      customer: { ...form },
-      items: items.map((entry) => ({ ...entry })),
-      subtotal,
-    };
+    setSubmitting(true);
+    try {
+      const result = await apiRequest("/public/orders/whatsapp-intent", {
+        method: "POST",
+        body: {
+          fullName: form.fullName.trim(),
+          mobile: form.mobile.trim(),
+          address: form.address.trim(),
+          area: form.area.trim(),
+          landmark: form.landmark.trim(),
+          paymentMethod: form.paymentMethod,
+          instructions: form.instructions.trim(),
+          items: items.map((entry) => ({
+            id: entry.id,
+            quantity: entry.quantity,
+          })),
+        },
+      });
 
-    const whatsappUrl = buildOrderWhatsAppUrl(orderPayload);
-    const message = buildOrderMessage(orderPayload);
+      const orderPayload = {
+        orderRef: result.orderRef,
+        customer: { ...form },
+        items: result.items,
+        subtotal: result.subtotal,
+        deliveryFee: result.deliveryFee,
+        total: result.total,
+      };
 
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      const targetWhatsapp = result.whatsappNumber;
+      const whatsappUrl = buildOrderWhatsAppUrl(orderPayload, targetWhatsapp);
+      if (!whatsappUrl) {
+        throw new Error("Invalid business WhatsApp number returned by server.");
+      }
+      const message = buildOrderMessage(orderPayload);
 
-    setSubmittedOrder({
-      ...orderPayload,
-      whatsappUrl,
-      message,
-    });
-    clearCart();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+
+      setSubmittedOrder({
+        ...orderPayload,
+        whatsappNumber: targetWhatsapp,
+        whatsappUrl,
+        message,
+      });
+      clearCart();
+      refreshCatalog();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setSubmitError(
+        err.message ||
+          "Unable to verify items and create order reference. Please retry."
+      );
+      refreshCatalog();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyMessage = async () => {
@@ -177,15 +261,26 @@ export function CheckoutPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Clipboard API unavailable
+      // Clipboard unavailable
     }
   };
 
   const handleModifyOrder = () => {
     if (!submittedOrder) return;
-    replaceCart(submittedOrder.items);
+    replaceCart(
+      submittedOrder.items.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        price: entry.price,
+        kitchenName: entry.kitchenName || "",
+        image: "",
+        available: true,
+        quantity: entry.quantity,
+      }))
+    );
     setForm(submittedOrder.customer);
     setSubmittedOrder(null);
+    refreshCatalog();
   };
 
   /* POST-SUBMISSION ORDER HANDOFF VIEW */
@@ -218,27 +313,10 @@ export function CheckoutPage() {
                     Complete your order by pressing Send in WhatsApp. Your order
                     is confirmed only after our team replies.
                   </strong>{" "}
-                  This static website does not automatically transmit orders or
-                  process payments.
+                  Opening WhatsApp records an unconfirmed enquiry; kitchen prep
+                  begins only after our team confirms availability.
                 </p>
               </div>
-
-              {hasPlaceholderNumber && (
-                <div className="notice-banner handoff-warning-notice">
-                  <AlertTriangle
-                    size={18}
-                    className="notice-icon"
-                    aria-hidden="true"
-                  />
-                  <p>
-                    <strong>Placeholder WhatsApp Number Active:</strong>{" "}
-                    <code className="mono">{BUSINESS.whatsappNumber}</code> is
-                    configured in{" "}
-                    <code className="mono">src/config/business.js</code>.
-                    Replace it with the real business number before live orders.
-                  </p>
-                </div>
-              )}
 
               <div className="handoff-primary-actions">
                 <a
@@ -283,14 +361,25 @@ export function CheckoutPage() {
                 </ul>
                 <div className="handoff-subtotal-row">
                   <span>Item Subtotal</span>
+                  <span className="mono">{formatPrice(submittedOrder.subtotal)}</span>
+                </div>
+                {Number(submittedOrder.deliveryFee) > 0 && (
+                  <div className="handoff-subtotal-row" style={{ marginTop: 6 }}>
+                    <span>Delivery Fee</span>
+                    <span className="mono">
+                      {formatPrice(submittedOrder.deliveryFee)}
+                    </span>
+                  </div>
+                )}
+                <div className="handoff-subtotal-row">
+                  <span>Estimated Total</span>
                   <span className="mono handoff-subtotal">
-                    {formatPrice(submittedOrder.subtotal)}
+                    {formatPrice(submittedOrder.total)}
                   </span>
                 </div>
                 <p className="handoff-confirm-note">
                   The Midnight Monk team will confirm item availability,
-                  applicable delivery charges, and final payable amount on
-                  WhatsApp.
+                  delivery charges, and final payable amount on WhatsApp.
                 </p>
               </div>
 
@@ -308,7 +397,8 @@ export function CheckoutPage() {
                 </button>
                 <a
                   href={buildEnquiryWhatsAppUrl(
-                    `Hi ${BUSINESS.name} support, I need help with order reference ${submittedOrder.orderRef}.`
+                    `Hi ${settings?.businessName || "Midnight Monk"} support, I need help with order reference ${submittedOrder.orderRef}.`,
+                    submittedOrder.whatsappNumber
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -359,24 +449,59 @@ export function CheckoutPage() {
           </Link>
           <h1 className="display-title checkout-title">Checkout</h1>
           <p className="checkout-subtitle">
-            Enter your delivery details below. Clicking Place Order opens
-            WhatsApp with your formatted order ready to send.
+            Enter your delivery details below. Clicking Place Order verifies
+            live prices and opens WhatsApp with your formatted order ready to
+            send.
           </p>
         </div>
       </section>
 
       <section className="section-tight">
         <div className="container checkout-grid">
-          {/* FORM */}
           <form className="checkout-form" onSubmit={handleSubmit} noValidate>
-            {hasPlaceholderNumber && (
+            {catalogError && (
+              <div className="notice-banner" style={{ borderLeftColor: "var(--danger)" }}>
+                <AlertTriangle size={18} className="notice-icon" style={{ color: "var(--danger)" }} />
+                <p>
+                  <strong>Server Unavailable:</strong> {catalogError} Checkout
+                  requires live price and availability verification.
+                </p>
+              </div>
+            )}
+
+            {syncNotice && (
               <div className="notice-banner">
                 <AlertTriangle size={18} className="notice-icon" aria-hidden="true" />
+                <p>{syncNotice}</p>
+              </div>
+            )}
+
+            {settings?.isTemporarilyClosed && (
+              <div className="notice-banner" style={{ borderLeftColor: "var(--danger)" }}>
+                <AlertTriangle size={18} className="notice-icon" style={{ color: "var(--danger)" }} />
                 <p>
-                  <strong>Setup Reminder:</strong> WhatsApp number is currently{" "}
-                  <code className="mono">{BUSINESS.whatsappNumber}</code> in{" "}
-                  <code className="mono">src/config/business.js</code>.
+                  <strong>Temporarily Closed:</strong>{" "}
+                  {settings.closureNotice ||
+                    "Ordering is temporarily paused by Midnight Monk."}
                 </p>
+              </div>
+            )}
+
+            {settings && !hasValidWhatsapp && (
+              <div className="notice-banner" style={{ borderLeftColor: "var(--danger)" }}>
+                <AlertTriangle size={18} className="notice-icon" style={{ color: "var(--danger)" }} />
+                <p>
+                  <strong>WhatsApp Ordering Disabled:</strong> Business WhatsApp
+                  number is missing or invalid. Please contact support once a
+                  valid Indian WhatsApp number is configured.
+                </p>
+              </div>
+            )}
+
+            {(submitError || errors.cart) && (
+              <div className="notice-banner" style={{ borderLeftColor: "var(--danger)" }}>
+                <AlertTriangle size={18} className="notice-icon" style={{ color: "var(--danger)" }} />
+                <p>{submitError || errors.cart}</p>
               </div>
             )}
 
@@ -493,8 +618,12 @@ export function CheckoutPage() {
 
             <div className="form-section">
               <h2 className="form-section-title">3. Preferred Payment Method</h2>
-              <div className="payment-options" role="radiogroup" aria-label="Preferred payment method">
-                {PAYMENT_OPTIONS.map((option) => (
+              <div
+                className="payment-options"
+                role="radiogroup"
+                aria-label="Preferred payment method"
+              >
+                {paymentOptions.map((option) => (
                   <label
                     key={option.id}
                     className={`payment-option ${
@@ -541,9 +670,19 @@ export function CheckoutPage() {
             </div>
 
             <div className="checkout-submit-block">
-              <button type="submit" className="btn btn-primary btn-block">
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={
+                  submitting ||
+                  Boolean(catalogError) ||
+                  Boolean(settings?.isTemporarilyClosed) ||
+                  hasUnavailableItems ||
+                  !hasValidWhatsapp
+                }
+              >
                 <MessageCircle size={18} />
-                Place Order via WhatsApp
+                {submitting ? "Preparing WhatsApp Order..." : "Place Order via WhatsApp"}
               </button>
               <p className="checkout-submit-note">
                 WhatsApp will open in a new tab with your formatted order. Press
@@ -566,7 +705,15 @@ export function CheckoutPage() {
                 {items.map((item) => (
                   <li key={item.id} className="summary-item">
                     <div className="summary-item-info">
-                      <span className="summary-item-name">{item.name}</span>
+                      <span className="summary-item-name">
+                        {item.name}
+                        {item.available === false && (
+                          <span className="summary-unavail-badge">
+                            {" "}
+                            (Unavailable)
+                          </span>
+                        )}
+                      </span>
                       <span className="summary-item-unit mono">
                         {formatPrice(item.price)} each
                       </span>
@@ -586,6 +733,7 @@ export function CheckoutPage() {
                           type="button"
                           onClick={() => updateQuantity(item.id, 1)}
                           aria-label={`Increase ${item.name} quantity`}
+                          disabled={item.available === false}
                         >
                           <Plus size={13} />
                         </button>
@@ -609,14 +757,31 @@ export function CheckoutPage() {
               <div className="summary-totals">
                 <div className="summary-row">
                   <span>Item Subtotal</span>
-                  <span className="mono summary-subtotal-val">
-                    {formatPrice(subtotal)}
-                  </span>
+                  <span className="mono">{formatPrice(subtotal)}</span>
                 </div>
                 <div className="summary-row summary-row-muted">
-                  <span>Delivery Charges</span>
-                  <span>Confirmed on WhatsApp</span>
+                  <span>Delivery Fee</span>
+                  <span className="mono">
+                    {deliveryFee > 0
+                      ? formatPrice(deliveryFee)
+                      : "Confirmed on WhatsApp"}
+                  </span>
                 </div>
+                <div
+                  className="summary-row"
+                  style={{ paddingTop: 6, borderTop: "1px solid var(--border)" }}
+                >
+                  <span>Estimated Total</span>
+                  <span className="mono summary-subtotal-val">
+                    {formatPrice(estimatedTotal)}
+                  </span>
+                </div>
+                {belowMinOrder && (
+                  <p className="field-error" style={{ marginTop: 4 }}>
+                    Add {formatPrice(minOrderValue - subtotal)} more to meet the{" "}
+                    {formatPrice(minOrderValue)} minimum order.
+                  </p>
+                )}
               </div>
 
               <details className="message-preview-details">

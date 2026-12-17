@@ -1,60 +1,140 @@
-import { useMemo, useState } from "react";
-import { Info, Search, X } from "lucide-react";
-import { BUSINESS } from "../config/business";
-import { MENU_CATEGORIES, MENU_IS_SAMPLE, MENU_ITEMS } from "../data/menu";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, RefreshCw, Search, Store, X } from "lucide-react";
+import { useCatalog } from "../context/CatalogContext";
 import { MenuCard } from "../components/MenuCard";
 import { usePageTitle } from "../utils/usePageTitle";
 import "./MenuPage.css";
 
 export function MenuPage() {
+  const {
+    loading,
+    error,
+    settings,
+    kitchens,
+    categories,
+    menuItems,
+    refreshCatalog,
+    reloadCatalogSilent,
+  } = useCatalog();
+
+  useEffect(() => {
+    reloadCatalogSilent();
+  }, [reloadCatalogSilent]);
+
+  const operatingHours = settings?.operatingHours || "10 PM – 6 AM";
+  const businessName = settings?.businessName || "Midnight Monk";
+
   usePageTitle(
-    "Menu — Midnight Monk | Late-Night Food Delivery (10 PM – 6 AM)",
+    `Menu — ${businessName} | Late-Night Food Delivery (${operatingHours})`,
     "Explore Midnight Monk's late-night meals, rice bowls, snacks, fast food, and beverages. Add items to your bag and order directly on WhatsApp."
   );
 
+  const [selectedKitchenId, setSelectedKitchenId] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [query, setQuery] = useState("");
 
+  // Reset selected filters automatically if a kitchen closes or category is disabled
+  useEffect(() => {
+    if (
+      selectedKitchenId !== "All" &&
+      !kitchens.some((k) => k.id === selectedKitchenId)
+    ) {
+      setSelectedKitchenId("All");
+    }
+  }, [kitchens, selectedKitchenId]);
+
+  useEffect(() => {
+    if (
+      selectedCategory !== "All" &&
+      !categories.some((c) => c.name === selectedCategory)
+    ) {
+      setSelectedCategory("All");
+    }
+  }, [categories, selectedCategory]);
+
+  const categoryTabs = useMemo(
+    () => ["All", ...categories.map((c) => c.name)],
+    [categories]
+  );
+
   const filteredItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return MENU_ITEMS.filter((item) => {
+    return menuItems.filter((item) => {
+      const matchesKitchen =
+        selectedKitchenId === "All" || item.kitchenId === selectedKitchenId;
       const matchesCategory =
-        selectedCategory === "All" || item.category === selectedCategory;
+        selectedCategory === "All" || item.categoryName === selectedCategory;
       const matchesQuery =
         !normalizedQuery ||
         item.name.toLowerCase().includes(normalizedQuery) ||
         item.description.toLowerCase().includes(normalizedQuery) ||
-        item.category.toLowerCase().includes(normalizedQuery);
-      return matchesCategory && matchesQuery;
+        (item.categoryName || "").toLowerCase().includes(normalizedQuery) ||
+        (item.kitchenName || "").toLowerCase().includes(normalizedQuery);
+      return matchesKitchen && matchesCategory && matchesQuery;
     });
-  }, [selectedCategory, query]);
+  }, [menuItems, selectedKitchenId, selectedCategory, query]);
+
+  const selectedKitchen = useMemo(
+    () => kitchens.find((k) => k.id === selectedKitchenId) || null,
+    [kitchens, selectedKitchenId]
+  );
 
   return (
     <div className="menu-page">
       <section className="menu-hero-header">
         <div className="container">
           <span className="eyebrow">
-            Nightly Kitchen Menu &middot; {BUSINESS.operatingHoursDisplay}
+            Nightly Kitchen Menu &middot; {operatingHours}
           </span>
-          <h1 className="display-title menu-page-title">
-            Late-Night Menu
-          </h1>
+          <h1 className="display-title menu-page-title">Late-Night Menu</h1>
           <p className="menu-page-subtitle">
             Freshly cooked comfort meals, bowls, street snacks, and hot
-            beverages. Add items to your bag and send your order directly on
-            WhatsApp.
+            beverages from active neighbourhood kitchens. Live prices and
+            availability sync directly with our kitchen console.
           </p>
 
-          {MENU_IS_SAMPLE && (
-            <div className="notice-banner menu-sample-notice">
-              <Info size={18} className="notice-icon" aria-hidden="true" />
-              <p>
-                <strong>Sample Menu Notice:</strong> Items, photos, and INR
-                prices shown below are editable placeholders for demonstration
-                (configured in <code className="mono">src/data/menu.js</code>).
-                Confirm actual kitchen availability on WhatsApp.
-              </p>
+          {kitchens.length > 0 && (
+            <div className="kitchen-filter-bar" aria-label="Filter by kitchen">
+              <span className="kitchen-filter-label mono">
+                <Store size={14} aria-hidden="true" />
+                Kitchen:
+              </span>
+              <button
+                type="button"
+                className={`kitchen-pill ${
+                  selectedKitchenId === "All" ? "is-active" : ""
+                }`}
+                onClick={() => setSelectedKitchenId("All")}
+              >
+                All Open Kitchens ({kitchens.length})
+              </button>
+              {kitchens.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  className={`kitchen-pill ${
+                    selectedKitchenId === k.id ? "is-active" : ""
+                  }`}
+                  onClick={() => setSelectedKitchenId(k.id)}
+                >
+                  {k.name}
+                </button>
+              ))}
             </div>
+          )}
+
+          {selectedKitchen && selectedKitchen.description && (
+            <p
+              style={{
+                marginTop: 12,
+                fontSize: "0.875rem",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <strong>{selectedKitchen.name}:</strong>{" "}
+              {selectedKitchen.description}
+              {selectedKitchen.serviceArea ? ` · ${selectedKitchen.serviceArea}` : ""}
+            </p>
           )}
         </div>
       </section>
@@ -66,7 +146,7 @@ export function MenuPage() {
             role="tablist"
             aria-label="Filter menu by category"
           >
-            {MENU_CATEGORIES.map((category) => (
+            {categoryTabs.map((category) => (
               <button
                 key={category}
                 type="button"
@@ -111,23 +191,55 @@ export function MenuPage() {
 
       <section className="section-tight">
         <div className="container">
-          {filteredItems.length === 0 ? (
+          {error ? (
             <div className="menu-empty-state">
-              <p className="menu-empty-title">No dishes match your filter.</p>
-              <p className="menu-empty-sub">
-                Try switching back to All categories or clearing your search
-                term.
-              </p>
+              <AlertTriangle
+                size={28}
+                style={{ color: "var(--danger)", marginInline: "auto", marginBottom: 12 }}
+              />
+              <p className="menu-empty-title">Unable to Load Live Menu</p>
+              <p className="menu-empty-sub">{error}</p>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  setSelectedCategory("All");
-                  setQuery("");
-                }}
+                className="btn btn-primary btn-sm"
+                onClick={refreshCatalog}
               >
-                Reset Filters
+                <RefreshCw size={15} />
+                Retry Connection
               </button>
+            </div>
+          ) : loading ? (
+            <div className="menu-empty-state">
+              <p className="menu-empty-title">Loading live kitchen menu...</p>
+              <p className="menu-empty-sub">
+                Fetching current dishes, availability, and INR pricing.
+              </p>
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <div className="menu-empty-state">
+              <p className="menu-empty-title">
+                {menuItems.length === 0
+                  ? "No kitchens are open right now."
+                  : "No dishes match your filter."}
+              </p>
+              <p className="menu-empty-sub">
+                {menuItems.length === 0
+                  ? `Kitchens operate during ${operatingHours} or may be temporarily paused.`
+                  : "Try switching back to All categories or clearing your search term."}
+              </p>
+              {menuItems.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setSelectedKitchenId("All");
+                    setSelectedCategory("All");
+                    setQuery("");
+                  }}
+                >
+                  Reset Filters
+                </button>
+              )}
             </div>
           ) : (
             <>

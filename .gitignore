@@ -8,9 +8,21 @@ dist/
 dist-ssr/
 *.local
 
+# Python & Backend
+__pycache__/
+*.py[cod]
+*$py.class
+backend/.venv/
+backend/venv/
+.venv/
+backend/uploads/*
+!backend/uploads/.gitkeep
+
 # Environment & editor
 .env
 .env.*
+!.env.example
+!backend/.env.example
 .DS_Store
 .vscode/*
 !.vscode/extensions.json

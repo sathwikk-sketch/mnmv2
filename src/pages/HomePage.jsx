@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Clock, MessageCircle } from "lucide-react";
-import { BUSINESS } from "../config/business";
-import { MENU_ITEMS } from "../data/menu";
+import { AlertTriangle, ArrowRight, Clock, MessageCircle, RefreshCw } from "lucide-react";
+import { useCatalog } from "../context/CatalogContext";
 import { MenuCard } from "../components/MenuCard";
-import { buildEnquiryWhatsAppUrl } from "../utils/whatsapp";
+import {
+  buildEnquiryWhatsAppUrl,
+  isValidIndianWhatsappNumber,
+} from "../utils/whatsapp";
 import { usePageTitle } from "../utils/usePageTitle";
 import "./HomePage.css";
 
@@ -52,12 +55,35 @@ const ORDER_STEPS = [
 ];
 
 export function HomePage() {
+  const {
+    loading,
+    error,
+    settings,
+    menuItems,
+    refreshCatalog,
+    reloadCatalogSilent,
+  } = useCatalog();
+
+  useEffect(() => {
+    reloadCatalogSilent();
+  }, [reloadCatalogSilent]);
+
+  const operatingHours = settings?.operatingHours || "10 PM – 6 AM";
+  const businessName = settings?.businessName || "Midnight Monk";
+  const canWhatsApp = isValidIndianWhatsappNumber(settings?.whatsappNumber);
+  const whatsappUrl = buildEnquiryWhatsAppUrl(
+    `Hi ${businessName} team, I would like to enquire about late-night food delivery (${operatingHours}).`,
+    settings?.whatsappNumber
+  );
+
   usePageTitle(
-    "Midnight Monk — Good Food. After Hours. (10 PM – 6 AM)",
+    `${businessName} — Good Food. After Hours. (${operatingHours})`,
     "Midnight Monk connects neighbourhoods with freshly prepared late-night food from 10 PM to 6 AM. Browse the menu and order directly on WhatsApp."
   );
 
-  const featuredItems = MENU_ITEMS.filter((item) => item.available).slice(0, 4);
+  const availableItems = menuItems.filter((item) => item.available);
+  const featured = availableItems.filter((item) => item.isFeatured);
+  const previewItems = (featured.length >= 4 ? featured : availableItems).slice(0, 4);
 
   return (
     <div className="home-page">
@@ -78,7 +104,7 @@ export function HomePage() {
           <div className="hero-copy">
             <div className="hero-window-badge">
               <Clock size={14} aria-hidden="true" />
-              <span className="mono">NIGHTLY SERVICE &middot; {BUSINESS.operatingHoursDisplay}</span>
+              <span className="mono">NIGHTLY SERVICE &middot; {operatingHours}</span>
             </div>
 
             <h1 className="display-title hero-title">
@@ -98,22 +124,29 @@ export function HomePage() {
                 Explore Menu
                 <ArrowRight size={17} />
               </Link>
-              <a
-                href={buildEnquiryWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-              >
-                <MessageCircle size={17} />
-                Order on WhatsApp
-              </a>
+              {canWhatsApp ? (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  <MessageCircle size={17} />
+                  Order on WhatsApp
+                </a>
+              ) : (
+                <Link to="/contact" className="btn btn-secondary">
+                  <MessageCircle size={17} />
+                  Contact Support
+                </Link>
+              )}
             </div>
           </div>
 
           <div className="hero-meta-bar">
             <div className="hero-meta-cell">
               <span className="hero-meta-label mono">OPERATING WINDOW</span>
-              <span className="hero-meta-value mono">{BUSINESS.operatingHoursDisplay}</span>
+              <span className="hero-meta-value mono">{operatingHours}</span>
             </div>
             <div className="hero-meta-cell">
               <span className="hero-meta-label mono">ORDER CHANNEL</span>
@@ -122,7 +155,12 @@ export function HomePage() {
             <div className="hero-meta-cell">
               <span className="hero-meta-label mono">PAYMENT</span>
               <span className="hero-meta-value">
-                UPI{BUSINESS.enableCashOnDelivery ? " or Cash on Delivery" : " via WhatsApp"}
+                {settings?.upiEnabled !== false ? "UPI" : ""}
+                {settings?.upiEnabled !== false && settings?.cashOnDeliveryEnabled
+                  ? " or Cash on Delivery"
+                  : settings?.cashOnDeliveryEnabled
+                    ? "Cash on Delivery"
+                    : " via WhatsApp"}
               </span>
             </div>
           </div>
@@ -136,7 +174,7 @@ export function HomePage() {
             <div>
               <span className="eyebrow">Late-Night Selection</span>
               <h2 className="section-heading section-title-gap">
-                Tonight&apos;s Sample Menu
+                Tonight&apos;s Kitchen Highlights
               </h2>
             </div>
             <Link to="/menu" className="btn btn-ghost">
@@ -145,16 +183,35 @@ export function HomePage() {
             </Link>
           </div>
 
-          <p className="menu-preview-note">
-            Showing sample menu items for preview. Dishes, availability, and INR
-            prices are confirmed by our kitchen team on WhatsApp.
-          </p>
-
-          <div className="menu-preview-grid">
-            {featuredItems.map((item) => (
-              <MenuCard key={item.id} item={item} />
-            ))}
-          </div>
+          {error ? (
+            <div className="notice-banner" style={{ marginTop: 24 }}>
+              <AlertTriangle size={18} className="notice-icon" aria-hidden="true" />
+              <div style={{ flex: 1 }}>
+                <strong>Live menu unavailable:</strong> {error}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={refreshCatalog}
+              >
+                <RefreshCw size={14} />
+                Retry
+              </button>
+            </div>
+          ) : loading ? (
+            <p className="menu-preview-note">Loading tonight&apos;s live menu...</p>
+          ) : previewItems.length === 0 ? (
+            <p className="menu-preview-note">
+              No kitchens or dishes are currently open for ordering. Check back
+              between {operatingHours} or message us on WhatsApp.
+            </p>
+          ) : (
+            <div className="menu-preview-grid">
+              {previewItems.map((item) => (
+                <MenuCard key={item.id} item={item} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -172,7 +229,7 @@ export function HomePage() {
           </div>
 
           <div className="about-band-copy">
-            <span className="eyebrow">About Midnight Monk</span>
+            <span className="eyebrow">About {businessName}</span>
             <h2 className="section-heading section-title-gap">
               Neighbourhood Kitchens. Built For The Night Shift.
             </h2>
@@ -229,7 +286,7 @@ export function HomePage() {
       <section className="section-tight cta-band">
         <div className="container cta-band-inner">
           <div>
-            <span className="eyebrow">Open {BUSINESS.operatingHoursDisplay}</span>
+            <span className="eyebrow">Open {operatingHours}</span>
             <h2 className="section-heading section-title-gap">
               Hungry After 10 PM?
             </h2>

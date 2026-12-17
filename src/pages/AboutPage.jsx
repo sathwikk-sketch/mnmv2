@@ -1,7 +1,11 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, MessageCircle } from "lucide-react";
-import { BUSINESS } from "../config/business";
-import { buildEnquiryWhatsAppUrl } from "../utils/whatsapp";
+import { useCatalog } from "../context/CatalogContext";
+import {
+  buildEnquiryWhatsAppUrl,
+  isValidIndianWhatsappNumber,
+} from "../utils/whatsapp";
 import { usePageTitle } from "../utils/usePageTitle";
 import "./AboutPage.css";
 
@@ -29,8 +33,22 @@ const PRINCIPLES = [
 ];
 
 export function AboutPage() {
+  const { settings, reloadCatalogSilent } = useCatalog();
+
+  useEffect(() => {
+    reloadCatalogSilent();
+  }, [reloadCatalogSilent]);
+
+  const businessName = settings?.businessName || "Midnight Monk";
+  const operatingHours = settings?.operatingHours || "10 PM – 6 AM";
+  const canWhatsApp = isValidIndianWhatsappNumber(settings?.whatsappNumber);
+  const whatsappUrl = buildEnquiryWhatsAppUrl(
+    `Hi ${businessName} team, I would like to enquire about late-night food delivery.`,
+    settings?.whatsappNumber
+  );
+
   usePageTitle(
-    "About — Midnight Monk | Neighbourhood Late-Night Kitchens",
+    `About — ${businessName} | Neighbourhood Late-Night Kitchens`,
     "Midnight Monk connects customers with neighbourhood kitchens to provide affordable, accessible and freshly prepared food during late-night hours (10 PM – 6 AM)."
   );
 
@@ -39,7 +57,7 @@ export function AboutPage() {
       <section className="about-header">
         <div className="container about-header-grid">
           <div>
-            <span className="eyebrow">About Midnight Monk</span>
+            <span className="eyebrow">About {businessName}</span>
             <h1 className="display-title about-title">
               Real Food When The City Goes Quiet.
             </h1>
@@ -51,9 +69,7 @@ export function AboutPage() {
             <div className="about-facts">
               <div className="about-fact">
                 <span className="mono about-fact-label">SERVICE HOURS</span>
-                <span className="mono about-fact-value">
-                  {BUSINESS.operatingHoursDisplay}
-                </span>
+                <span className="mono about-fact-value">{operatingHours}</span>
               </div>
               <div className="about-fact">
                 <span className="mono about-fact-label">MODEL</span>
@@ -112,15 +128,17 @@ export function AboutPage() {
               Explore Menu
               <ArrowRight size={17} />
             </Link>
-            <a
-              href={buildEnquiryWhatsAppUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-secondary"
-            >
-              <MessageCircle size={17} />
-              Ask on WhatsApp
-            </a>
+            {canWhatsApp && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary"
+              >
+                <MessageCircle size={17} />
+                Ask on WhatsApp
+              </a>
+            )}
           </div>
         </div>
       </section>

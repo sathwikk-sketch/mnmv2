@@ -24,26 +24,102 @@ function loadInitialCart() {
   }
 }
 
-export function CartProvider({ children }) {
+export function CartProvider({ children, catalogItems = [], catalogLoaded = false }) {
   const [items, setItems] = useState(loadInitialCart);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [syncNotice, setSyncNotice] = useState("");
+
+  // Keep cart prices and availability synchronized with live database catalog
+  useEffect(() => {
+    if (!catalogLoaded || !Array.isArray(catalogItems)) return;
+    const liveMap = new Map(catalogItems.map((entry) => [String(entry.id), entry]));
+
+    setItems((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      let priceUpdated = false;
+      let itemBecameUnavailable = false;
+
+      const next = prev.map((cartItem) => {
+        const live = liveMap.get(String(cartItem.id));
+        if (!live) {
+          if (cartItem.available !== false) {
+            changed = true;
+            itemBecameUnavailable = true;
+          }
+          return { ...cartItem, available: false };
+        }
+
+        const livePrice =
+          typeof live.effectivePrice === "number"
+            ? live.effectivePrice
+            : live.sellingPrice;
+
+        if (cartItem.price !== livePrice) {
+          priceUpdated = true;
+        }
+        if (cartItem.available !== Boolean(live.available) && !live.available) {
+          itemBecameUnavailable = true;
+        }
+
+        if (
+          cartItem.price !== livePrice ||
+          cartItem.name !== live.name ||
+          cartItem.available !== Boolean(live.available) ||
+          cartItem.kitchenName !== live.kitchenName ||
+          cartItem.image !== live.image
+        ) {
+          changed = true;
+          return {
+            ...cartItem,
+            name: live.name,
+            price: livePrice,
+            image: live.image,
+            kitchenId: live.kitchenId,
+            kitchenName: live.kitchenName,
+            category: live.categoryName || live.category,
+            available: Boolean(live.available),
+          };
+        }
+        return cartItem;
+      });
+
+      if (priceUpdated || itemBecameUnavailable) {
+        const parts = [];
+        if (priceUpdated) parts.push("item prices were updated to match the live menu");
+        if (itemBecameUnavailable)
+          parts.push("one or more items in your bag are now unavailable");
+        setSyncNotice(`Live menu sync: ${parts.join(" and ")}.`);
+      }
+
+      return changed ? next : prev;
+    });
+  }, [catalogItems, catalogLoaded]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
     } catch {
-      // Ignore storage quota / private mode failures
+      // Ignore storage failures
     }
   }, [items]);
 
   const addItem = (menuItem) => {
     if (!menuItem || !menuItem.available) return;
+    setSyncNotice("");
+    const unitPrice =
+      typeof menuItem.effectivePrice === "number"
+        ? menuItem.effectivePrice
+        : typeof menuItem.sellingPrice === "number"
+          ? menuItem.sellingPrice
+          : menuItem.price;
+
     setItems((prev) => {
-      const existing = prev.find((entry) => entry.id === menuItem.id);
+      const existing = prev.find((entry) => String(entry.id) === String(menuItem.id));
       if (existing) {
         return prev.map((entry) =>
-          entry.id === menuItem.id
-            ? { ...entry, quantity: entry.quantity + 1 }
+          String(entry.id) === String(menuItem.id)
+            ? { ...entry, price: unitPrice, available: true, quantity: entry.quantity + 1 }
             : entry
         );
       }
@@ -52,9 +128,12 @@ export function CartProvider({ children }) {
         {
           id: menuItem.id,
           name: menuItem.name,
-          price: menuItem.price,
-          category: menuItem.category,
+          price: unitPrice,
+          category: menuItem.categoryName || menuItem.category || "",
+          kitchenId: menuItem.kitchenId || "",
+          kitchenName: menuItem.kitchenName || "",
           image: menuItem.image,
+          available: true,
           quantity: 1,
         },
       ];
@@ -62,14 +141,16 @@ export function CartProvider({ children }) {
   };
 
   const removeItem = (itemId) => {
-    setItems((prev) => prev.filter((entry) => entry.id !== itemId));
+    setSyncNotice("");
+    setItems((prev) => prev.filter((entry) => String(entry.id) !== String(itemId)));
   };
 
   const updateQuantity = (itemId, delta) => {
+    setSyncNotice("");
     setItems((prev) =>
       prev
         .map((entry) =>
-          entry.id === itemId
+          String(entry.id) === String(itemId)
             ? { ...entry, quantity: entry.quantity + delta }
             : entry
         )
@@ -78,11 +159,13 @@ export function CartProvider({ children }) {
   };
 
   const replaceCart = (nextItems) => {
+    setSyncNotice("");
     if (!Array.isArray(nextItems)) return;
     setItems(nextItems.filter((item) => item && item.quantity > 0));
   };
 
   const clearCart = () => {
+    setSyncNotice("");
     setItems([]);
   };
 
@@ -96,8 +179,13 @@ export function CartProvider({ children }) {
     [items]
   );
 
+  const hasUnavailableItems = useMemo(
+    () => items.some((item) => item.available === false),
+    [items]
+  );
+
   const getItemQuantity = (itemId) => {
-    const found = items.find((entry) => entry.id === itemId);
+    const found = items.find((entry) => String(entry.id) === String(itemId));
     return found ? found.quantity : 0;
   };
 
@@ -105,6 +193,9 @@ export function CartProvider({ children }) {
     items,
     totalQuantity,
     subtotal,
+    hasUnavailableItems,
+    syncNotice,
+    clearSyncNotice: () => setSyncNotice(""),
     isDrawerOpen,
     openDrawer: () => setIsDrawerOpen(true),
     closeDrawer: () => setIsDrawerOpen(false),

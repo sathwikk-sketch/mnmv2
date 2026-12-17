@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import { resolveMediaUrl } from "../api/client";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/whatsapp";
 import "./CartDrawer.css";
@@ -10,6 +11,8 @@ export function CartDrawer() {
     items,
     totalQuantity,
     subtotal,
+    hasUnavailableItems,
+    syncNotice,
     isDrawerOpen,
     closeDrawer,
     updateQuantity,
@@ -71,6 +74,12 @@ export function CartDrawer() {
         </div>
 
         <div className="drawer-body">
+          {syncNotice && (
+            <div className="notice-banner" style={{ marginBottom: 14 }}>
+              <p>{syncNotice}</p>
+            </div>
+          )}
+
           {items.length === 0 ? (
             <div className="drawer-empty">
               <ShoppingBag size={36} strokeWidth={1.4} className="drawer-empty-icon" />
@@ -92,7 +101,7 @@ export function CartDrawer() {
               {items.map((item) => (
                 <li key={item.id} className="drawer-item">
                   <img
-                    src={item.image}
+                    src={resolveMediaUrl(item.image)}
                     alt={item.name}
                     className="drawer-item-img"
                     loading="lazy"
@@ -111,6 +120,7 @@ export function CartDrawer() {
                     </div>
                     <p className="drawer-item-unit mono">
                       {formatPrice(item.price)} each
+                      {item.available === false ? " · Unavailable" : ""}
                     </p>
                     <div className="drawer-item-bottom">
                       <div className="qty-stepper" aria-label={`Quantity for ${item.name}`}>
@@ -126,6 +136,7 @@ export function CartDrawer() {
                           type="button"
                           onClick={() => updateQuantity(item.id, 1)}
                           aria-label={`Increase ${item.name} quantity`}
+                          disabled={item.available === false}
                         >
                           <Plus size={14} />
                         </button>
@@ -143,6 +154,11 @@ export function CartDrawer() {
 
         {items.length > 0 && (
           <div className="drawer-footer">
+            {hasUnavailableItems && (
+              <p className="drawer-tax-note" style={{ color: "var(--danger)" }}>
+                Remove unavailable items before proceeding to checkout.
+              </p>
+            )}
             <div className="drawer-summary-row">
               <span>Item Subtotal</span>
               <span className="mono drawer-subtotal">{formatPrice(subtotal)}</span>
@@ -156,6 +172,7 @@ export function CartDrawer() {
                 type="button"
                 className="btn btn-primary btn-block"
                 onClick={handleCheckout}
+                disabled={hasUnavailableItems}
               >
                 Proceed to Checkout
                 <ArrowRight size={17} />
